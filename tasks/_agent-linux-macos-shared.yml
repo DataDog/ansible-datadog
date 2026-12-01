@@ -15,7 +15,18 @@
     mode: "0640"
     owner: "{{ agent_dd_user }}"
     group: "{{ agent_dd_group }}"
-  when: datadog_manage_config
+  when: datadog_manage_config and datadog_config_diff | bool
+  notify: "{{ agent_dd_notify_agent }}"
+
+- name: Create main Datadog agent configuration file (diff hidden)
+  ansible.builtin.template:
+    src: datadog.yaml.j2
+    dest: "{{ agent_dd_config_dir }}/datadog.yaml"
+    mode: "0640"
+    owner: "{{ agent_dd_user }}"
+    group: "{{ agent_dd_group }}"
+  diff: false
+  when: datadog_manage_config and not datadog_config_diff | bool
   notify: "{{ agent_dd_notify_agent }}"
 
 - name: Register all check configs present in datadog
