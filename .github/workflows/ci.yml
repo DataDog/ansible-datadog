@@ -77,23 +77,37 @@ jobs:
         run: docker exec testenv ansible-playbook -i ./ci_test/inventory/ci.ini "./ci_test/install_agent_${{ matrix.agent_version }}.yaml" -e "ansible_python_interpreter=/usr/bin/${{ matrix.python }}"
       - name: Check installed agent version
         run: docker exec testenv datadog-agent version
-      - name: Config diff shows the API key by default
+      - name: Config diffs show the API key and the check config by default
         if: matrix.os == 'debian'
         # Not the default shell: bash adds pipefail, so tee cannot hide a failed playbook
         shell: bash
         run: |
-          docker exec testenv ansible-playbook -i ./ci_test/inventory/ci.ini "./ci_test/install_agent_${{ matrix.agent_version }}.yaml" -e "ansible_python_interpreter=/usr/bin/${{ matrix.python }}" -e datadog_api_key=22222222222222222222222222222222 --diff | tee "$RUNNER_TEMP/diff_shown.log"
+          docker exec testenv ansible-playbook -i ./ci_test/inventory/ci.ini "./ci_test/install_agent_${{ matrix.agent_version }}.yaml" -e "ansible_python_interpreter=/usr/bin/${{ matrix.python }}" -e datadog_api_key=22222222222222222222222222222222 -e '{"datadog_checks":{"process":{"init_config":null,"instances":[{"name":"checks_diff_shown"}]}}}' --diff | tee "$RUNNER_TEMP/diff_shown.log"
           grep -q 22222222222222222222222222222222 "$RUNNER_TEMP/diff_shown.log"
-      - name: Config diff hidden with datadog_config_diff=false
+          grep -q checks_diff_shown "$RUNNER_TEMP/diff_shown.log"
+      - name: Config diffs hidden with datadog_config_diff=false and datadog_checks_diff=false
         if: matrix.os == 'debian'
         shell: bash
         run: |
-          docker exec testenv ansible-playbook -i ./ci_test/inventory/ci.ini "./ci_test/install_agent_${{ matrix.agent_version }}.yaml" -e "ansible_python_interpreter=/usr/bin/${{ matrix.python }}" -e datadog_api_key=33333333333333333333333333333333 -e datadog_config_diff=false --diff | tee "$RUNNER_TEMP/diff_hidden.log"
-          if grep -q -e 22222222222222222222222222222222 -e 33333333333333333333333333333333 "$RUNNER_TEMP/diff_hidden.log"; then
-            echo "API key printed despite datadog_config_diff=false"
+          docker exec testenv ansible-playbook -i ./ci_test/inventory/ci.ini "./ci_test/install_agent_${{ matrix.agent_version }}.yaml" -e "ansible_python_interpreter=/usr/bin/${{ matrix.python }}" -e datadog_api_key=33333333333333333333333333333333 -e '{"datadog_checks":{"process":{"init_config":null,"instances":[{"name":"checks_diff_hidden"}]}}}' -e datadog_config_diff=false -e datadog_checks_diff=false --diff | tee "$RUNNER_TEMP/diff_hidden.log"
+          if grep -q -e 22222222222222222222222222222222 -e 33333333333333333333333333333333 -e checks_diff_shown -e checks_diff_hidden "$RUNNER_TEMP/diff_hidden.log"; then
+            echo "API key or check config printed despite datadog_config_diff=false and datadog_checks_diff=false"
             exit 1
           fi
           docker exec testenv grep -q 33333333333333333333333333333333 /etc/datadog-agent/datadog.yaml
+          docker exec testenv grep -q checks_diff_hidden /etc/datadog-agent/conf.d/process.d/conf.yaml
+      - name: Config diffs stay hidden when the play sets diff to false
+        if: matrix.os == 'debian'
+        shell: bash
+        run: |
+          sed 's/^- hosts: all$/&\n  diff: false/' "ci_test/install_agent_${{ matrix.agent_version }}.yaml" > ci_test/play_diff_false.yaml
+          docker exec testenv ansible-playbook -i ./ci_test/inventory/ci.ini ./ci_test/play_diff_false.yaml -e "ansible_python_interpreter=/usr/bin/${{ matrix.python }}" -e datadog_api_key=44444444444444444444444444444444 -e '{"datadog_checks":{"process":{"init_config":null,"instances":[{"name":"checks_diff_play"}]}}}' --diff | tee "$RUNNER_TEMP/diff_play.log"
+          if grep -q -e 33333333333333333333333333333333 -e 44444444444444444444444444444444 -e checks_diff_hidden -e checks_diff_play "$RUNNER_TEMP/diff_play.log"; then
+            echo "API key or check config printed despite diff: false on the play"
+            exit 1
+          fi
+          docker exec testenv grep -q 44444444444444444444444444444444 /etc/datadog-agent/datadog.yaml
+          docker exec testenv grep -q checks_diff_play /etc/datadog-agent/conf.d/process.d/conf.yaml
       - name: Downgrade to 6.28
         run: docker exec testenv ansible-playbook -i ./ci_test/inventory/ci.ini ./ci_test/downgrade_to_6.yaml -e "ansible_python_interpreter=/usr/bin/${{ matrix.python }}"
       - name: Check downgraded agent version
