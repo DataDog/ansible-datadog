@@ -3,6 +3,8 @@
 # Install Python 3.10 if not already installed
 if ! command -v python3.10 &> /dev/null; then
     echo "Installing Python 3.10..."
+    # bullseye-security left deb.debian.org for archive.debian.org in 2026-09
+    sed -i 's|deb.debian.org/debian-security|archive.debian.org/debian-security|' /etc/apt/sources.list
     apt update
     apt install -y build-essential zlib1g-dev libncurses5-dev libgdbm-dev libnss3-dev libssl-dev libreadline-dev libffi-dev wget
     wget https://www.python.org/ftp/python/3.10.13/Python-3.10.13.tgz

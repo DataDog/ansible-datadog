@@ -10,6 +10,12 @@ datadog_manage_config: true
 # default datadog.conf / datadog.yaml options
 datadog_config: {}
 
+# Set to false to hide the diff of the main Agent configuration file, which holds the API key
+datadog_config_diff: true
+
+# Set to false to hide the diff of the check configuration files, which can hold passwords
+datadog_checks_diff: true
+
 # default system-probe.yaml options
 system_probe_config: {}
 network_config: {}
